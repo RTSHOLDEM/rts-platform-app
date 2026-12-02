@@ -1532,6 +1532,7 @@ async function viewLibrary() {
     <div class="grid menu">
       <a class="card menu-item" href="https://app.gtowizard.com" target="_blank" rel="noopener"><b>GTO Wizard</b><span>Solver, trainer</span></a>
       <a class="card menu-item" href="#/replayer"><b>RTS Replayer</b><span>Hand histories</span></a>
+      ${typeof canCgwc === "function" && canCgwc() ? `<a class="card menu-item" href="#/cgwc"><b>♛ CGWC 2026</b><span>Cash Game World Championship</span></a>` : ""}
       ${isAdmin() ? `<a class="card menu-item" href="#/sizing"><b>MonPetitSizing</b><span>${t("sizingSub")}</span></a>` : ""}
     </div>`;
   const go = () => {
@@ -2068,7 +2069,7 @@ async function route() {
   $("#main").innerHTML = `<p class="muted loading">${t("loading")}</p>`;
   const views = { "": viewHome, res: viewRes, journal: viewJournal, p: () => viewPlayer(b, c), coaching: viewCoaching, c: () => viewCoachingOne(b), quiz: () => viewQuiz(b),
     review: viewReview, library: viewLibrary, s: () => viewSituation(b), submit: viewSubmit, calendar: viewCalendar, team: viewTeam, admin: viewAdmin, ceo: viewCeo,
-    session: viewSession, mentoring: viewMentoring, hands: viewHands, log: viewLog, calls: viewCalls, replayer: () => viewReplayer(b), study: viewStudy, recall: viewRecall, account: viewAccount, hero: viewHero, hq: viewHQ, notes: viewNotes, sizing: viewSizing, goals: viewGoals, progress: viewProgress, inbox: viewInbox };
+    session: viewSession, mentoring: viewMentoring, hands: viewHands, log: viewLog, calls: viewCalls, replayer: () => viewReplayer(b), cgwc: () => viewCgwc(b), study: viewStudy, recall: viewRecall, account: viewAccount, hero: viewHero, hq: viewHQ, notes: viewNotes, sizing: viewSizing, goals: viewGoals, progress: viewProgress, inbox: viewInbox };
   try { await (views[a] || viewHome)(); }
   catch (err) { $("#main").innerHTML = `<p class="card">${t("error")} : ${esc(err.message)}</p>`; console.error(err); }
   window.scrollTo(0, 0);
@@ -2079,9 +2080,9 @@ async function route() {
 async function needFiles() {
   const add = (tag, attrs) => new Promise((ok) => { const el = Object.assign(document.createElement(tag), attrs); el.onload = el.onerror = ok; document.head.appendChild(el); });
   const v = "?v=" + Date.now();
-  for (const [fn, file] of [["viewHQ", "game"], ["viewReplayer", "replayer"], ["sesLoad", "timer"], ["viewLog", "logbook"]]) {
+  for (const [fn, file] of [["viewHQ", "game"], ["viewReplayer", "replayer"], ["viewCgwc", "cgwc"], ["sesLoad", "timer"], ["viewLog", "logbook"]]) {
     if (typeof window[fn] === "function") continue;
-    if (file === "replayer" && !document.querySelector('link[href^="replayer.css"]')) add("link", { rel: "stylesheet", href: "replayer.css" + v });
+    if (["replayer", "cgwc"].includes(file) && !document.querySelector(`link[href^="${file}.css"]`)) add("link", { rel: "stylesheet", href: file + ".css" + v });
     await add("script", { src: file + ".js" + v });
   }
 }

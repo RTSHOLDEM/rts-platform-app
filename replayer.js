@@ -160,7 +160,7 @@ async function viewReplayer(id) {
       <label class="rp-drop" id="rpdrop"><input type="file" accept="image/*" id="rpimg" hidden>📷 ${t("ocrDrop")}</label>
       <div class="rp-row"><button class="btn btn-red">▶ ${t("replayGo")}</button><span class="muted">${t("pasteAnywhere")}</span></div>
       <p class="saved" id="rpmsg"></p></form>`;
-  $("#main").innerHTML = `${head("RTS Replayer", t("replayer"), t("replayerPage"))}
+  $("#main").innerHTML = `${head("RTS Replayer", t("replayer"), t("replayerPage"))}${typeof canCgwc === "function" && canCgwc() ? `<a class="cg-promo" href="#/cgwc"><span>♛</span><b>CGWC 2026</b><small>${t("cgSub")}</small><i>→</i></a>` : ""}
     <section class="rp">
       <aside class="rp-side card">
         <div class="rp-side-head"><h3>${t("myHands")} <span class="muted">${hands.length || ""}</span></h3><a class="btn btn-sm btn-red" href="#/replayer/new">+ ${t("newHand")}</a></div>

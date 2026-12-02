@@ -85,7 +85,7 @@ Object.assign(STRINGS.fr, {
 
 /* ---------- sub navigation: Resources (mine | RTS) and Direction ---------- */
 const GROUP = { res: "res", log: "log", calls: "res", hands: "hands", notes: "res", study: "study", recall: "study", coaching: "coaching", c: "coaching", quiz: "coaching", review: "coaching",
-  library: "study", s: "study", submit: "study", ceo: "dir", admin: "dir", inbox: "dir" };
+  library: "study", s: "study", submit: "study", ceo: "dir", admin: "dir", inbox: "dir", cgwc: "replayer" };
 function subnavHtml(group, a) {
   const l = (k, label) => `<a href="#/${k}" class="${a === k || (k === "coaching" && ["c", "quiz", "review"].includes(a)) || (k === "study" && ["recall", "s", "submit"].includes(a)) ? "on" : ""}">${label}</a>`;
   // Resources (Alexis 2026-11-03): an overview first; My cards and Strategies are one page now (the Study hub with a Mine / RTS filter).
