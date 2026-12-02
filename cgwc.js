@@ -3,12 +3,12 @@
    smooth steps, big cards and names, each player's stream picture, click a player to read or write your note on him.
    Hands live in the cgwc_hands table (Elite + Supreme + staff, migration 041). Loaded before app.js; uses its helpers. */
 Object.assign(STRINGS.en, { cgTitle: "Cash Game World Championship", cgSub: "Every showdown hand of 20 BB+ from the CGWC 2026 streams, replayed.",
-  cgHands: "Hands", cgAll: "All", cgDay: "Day", cgSearch: "Player…", cgBig: "Biggest pots", cgOrder: "In order", cgNone: "No hand yet. Day 1 is being read from the stream.",
+  cgHands: "Hands", cgSd: "Showdown", cgNoSd: "No showdown", cgAll: "All", cgDay: "Day", cgSearch: "Player…", cgBig: "Biggest pots", cgOrder: "In order", cgNone: "No hand yet. Day 1 is being read from the stream.",
   cgCopy: "Copy hand history", cgCopied: "Copied", cgStream: "Watch on stream", cgPot: "Pot", cgNote: "Your note", cgNoteSave: "Save note", cgNoteSaved: "Saved",
   cgInHands: "hands in this event", cgCardsOpen: "Cards open", cgCardsHidden: "Cards hidden", cgPlay: "Play", cgPause: "Pause", cgShow: "Showdown", cgWins: "wins",
   cgUncalled: "uncalled bet back", cgBlinds: "Blinds and antes", cgRun2: "Second run", cgRit: "Run twice", cgApprox: "Amounts approximate", cgApproxTip: "Some bet sizes could not be read for sure from the stream: check them on the stream", cgKeys: "← → step · space play · ↑ ↓ hand · N note" });
 Object.assign(STRINGS.fr, { cgTitle: "Cash Game World Championship", cgSub: "Chaque main à showdown de 20 BB+ des streams du CGWC 2026, rejouée.",
-  cgHands: "Mains", cgAll: "Toutes", cgDay: "Jour", cgSearch: "Joueur…", cgBig: "Plus gros pots", cgOrder: "Dans l'ordre", cgNone: "Aucune main pour l'instant. Le Jour 1 est en cours de lecture.",
+  cgHands: "Mains", cgSd: "Showdown", cgNoSd: "Sans showdown", cgAll: "Toutes", cgDay: "Jour", cgSearch: "Joueur…", cgBig: "Plus gros pots", cgOrder: "Dans l'ordre", cgNone: "Aucune main pour l'instant. Le Jour 1 est en cours de lecture.",
   cgCopy: "Copier l'historique", cgCopied: "Copié", cgStream: "Voir sur le stream", cgPot: "Pot", cgNote: "Ta note", cgNoteSave: "Enregistrer", cgNoteSaved: "Enregistré",
   cgInHands: "mains dans l'event", cgCardsOpen: "Cartes visibles", cgCardsHidden: "Cartes cachées", cgPlay: "Lecture", cgPause: "Pause", cgShow: "Showdown", cgWins: "gagne",
   cgUncalled: "mise non suivie rendue", cgBlinds: "Blindes et antes", cgRun2: "Deuxième run", cgRit: "Run twice", cgApprox: "Montants approximatifs", cgApproxTip: "Certaines mises n'ont pas pu être lues à coup sûr sur le stream : vérifie sur le stream", cgKeys: "← → étape · espace lecture · ↑ ↓ main · N note" });
@@ -126,16 +126,16 @@ async function viewCgwc(id) {
   if (my !== RENDER) return;
   const hands = rows.map((r) => ({ ...r.data, id: r.id, day: r.day, n: r.n, yt: r.yt, video_t: r.video_t, pot_bb: r.pot_bb }));
   const q = new URLSearchParams(location.hash.split("?")[1] || "");
-  const fDay = q.get("d") || "", fWho = (q.get("p") || "").toLowerCase(), fSort = q.get("s") || "pot";
-  let list = hands.filter((h) => (!fDay || String(h.day) === fDay) && (!fWho || h.seats.some((s) => s.name.toLowerCase().includes(fWho))));
+  const fDay = q.get("d") || "", fWho = (q.get("p") || "").toLowerCase(), fSort = q.get("s") || "pot", fKind = q.get("k") || "";
+  let list = hands.filter((h) => (!fDay || String(h.day) === fDay) && (!fWho || h.seats.some((s) => s.name.toLowerCase().includes(fWho))) && (!fKind || (fKind === "sd") === (h.sd !== false)));
   list = fSort === "pot" ? list.sort((a, b) => b.pot - a.pot) : list.sort((a, b) => a.day - b.day || a.n - b.n);
   const cur = hands.find((h) => h.id === id) || list[0] || null;
-  const qs = (patch) => { const p = new URLSearchParams({ ...(fDay && { d: fDay }), ...(fWho && { p: fWho }), ...(fSort !== "pot" && { s: fSort }), ...patch }); [...p].forEach(([k, v]) => !v && p.delete(k)); const s = p.toString(); return s ? "?" + s : ""; };
+  const qs = (patch) => { const p = new URLSearchParams({ ...(fDay && { d: fDay }), ...(fWho && { p: fWho }), ...(fSort !== "pot" && { s: fSort }), ...(fKind && { k: fKind }), ...patch }); [...p].forEach(([k, v]) => !v && p.delete(k)); const s = p.toString(); return s ? "?" + s : ""; };
   const days = [...new Set(hands.map((h) => h.day))].sort();
   const sdNames = (h) => h.seats.filter((s) => !h.actions.flat().some((a) => a.seat === s.seat && a.act === "fold")).map((s) => s.name);
   const item = (h) => `<a class="cg-item ${h === cur ? "on" : ""}" href="#/cgwc/${h.id}${qs({})}">
       <span class="cg-ipot">${cgAmt(h.pot)}</span>
-      <span class="cg-imeta"><b>${sdNames(h).map(esc).join(" <i>vs</i> ")}</b><small>${t("cgDay")} ${h.day} · #${h.n}</small></span>
+      <span class="cg-imeta"><b>${sdNames(h).map(esc).join(" <i>vs</i> ")}</b><small>${t("cgDay")} ${h.day} · #${h.n}${h.sd === false ? ` · ${t("cgNoSd")}` : ""}</small></span>
       <span class="cg-iboard">${(h.board || []).map((c) => cgCard(c, "xs")).join("")}</span></a>`;
   $("#main").innerHTML = `<section class="cg ${cgOpts.open ? "" : "closed"}">
     <aside class="cg-side">
@@ -144,12 +144,13 @@ async function viewCgwc(id) {
         <div class="cg-days"><a class="${!fDay ? "on" : ""}" href="#/cgwc${qs({ d: "" })}">${t("cgAll")}</a>${days.map((d) => `<a class="${fDay === String(d) ? "on" : ""}" href="#/cgwc${qs({ d: String(d) })}">D${d}</a>`).join("")}</div>
         <input id="cgwho" class="cg-search" placeholder="${t("cgSearch")}" value="${esc(q.get("p") || "")}">
         <div class="cg-days"><a class="${fSort === "pot" ? "on" : ""}" href="#/cgwc${qs({ s: "" })}">${t("cgBig")}</a><a class="${fSort === "n" ? "on" : ""}" href="#/cgwc${qs({ s: "n" })}">${t("cgOrder")}</a></div>
+        <div class="cg-days"><a class="${!fKind ? "on" : ""}" href="#/cgwc${qs({ k: "" })}">${t("cgAll")}</a><a class="${fKind === "sd" ? "on" : ""}" href="#/cgwc${qs({ k: "sd" })}">${t("cgSd")}</a><a class="${fKind === "nosd" ? "on" : ""}" href="#/cgwc${qs({ k: "nosd" })}">${t("cgNoSd")}</a></div>
       </div>
       <div class="cg-list">${list.map(item).join("") || `<p class="muted cg-empty">${t("cgNone")}</p>`}</div>
       <p class="cg-count muted">${list.length} ${t("cgHands").toLowerCase()}</p>
     </aside>
     <div class="cg-stage">${cur ? `
-      <div class="cg-bar"><div class="cg-title"><b>${t("cgDay")} ${cur.day} · #${cur.n}</b><span>${sdNames(cur).map(esc).join(" vs ")}</span>${cur.board2 ? `<em class="cg-tag">${t("cgRit")}</em>` : ""}${cur.approx ? `<em class="cg-tag warn" title="${t("cgApproxTip")}">≈ ${t("cgApprox")}</em>` : ""}</div>
+      <div class="cg-bar"><div class="cg-title"><b>${t("cgDay")} ${cur.day} · #${cur.n}</b><span>${sdNames(cur).map(esc).join(" vs ")}</span>${cur.sd === false ? `<em class="cg-tag">${t("cgNoSd")}</em>` : ""}${cur.board2 ? `<em class="cg-tag">${t("cgRit")}</em>` : ""}${cur.approx ? `<em class="cg-tag warn" title="${t("cgApproxTip")}">≈ ${t("cgApprox")}</em>` : ""}</div>
         <div class="cg-tools">
           <span class="cg-seg" id="cgunit" title="BB / $"><button class="${cgOpts.bb ? "on" : ""}" data-bb="1">BB</button><button class="${cgOpts.bb ? "" : "on"}" data-bb="0">$</button></span>
           <button class="cg-chip" id="cgopen">${cgOpts.open ? "👁 " + t("cgCardsOpen") : "🂠 " + t("cgCardsHidden")}</button>
