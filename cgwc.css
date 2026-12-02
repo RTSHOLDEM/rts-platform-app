@@ -160,3 +160,8 @@
 .cg-tag { font-style: normal; font-size: 12px; margin-left: 10px; padding: 3px 9px; border-radius: 99px; background: rgba(226, 189, 98, .14); color: var(--cg-gold); vertical-align: 2px; }
 .cg-tag.warn { background: rgba(240, 180, 41, .12); color: #f0b429; }
 .cg-act.k-muck { background: #2b2f38; color: #aab; }
+
+/* BB / $ switch: both choices visible, the active one in gold (Alexis 2026-12-02: "je veux l'option de mettre en dollars") */
+.cg-seg { display: inline-flex; background: var(--cg-navy-2); border: 1px solid var(--cg-line); border-radius: 99px; padding: 2px; }
+.cg-seg button { background: none; border: 0; color: var(--muted, #9aa); font: 600 13px var(--body); padding: 4px 12px; border-radius: 99px; cursor: pointer; }
+.cg-seg button.on { background: linear-gradient(180deg, #f0d27f, #c99b3b); color: #1a1205; }

@@ -151,7 +151,7 @@ async function viewCgwc(id) {
     <div class="cg-stage">${cur ? `
       <div class="cg-bar"><div class="cg-title"><b>${t("cgDay")} ${cur.day} · #${cur.n}</b><span>${sdNames(cur).map(esc).join(" vs ")}</span>${cur.board2 ? `<em class="cg-tag">${t("cgRit")}</em>` : ""}${cur.approx ? `<em class="cg-tag warn" title="${t("cgApproxTip")}">≈ ${t("cgApprox")}</em>` : ""}</div>
         <div class="cg-tools">
-          <button class="cg-chip" id="cgunit">${cgOpts.bb ? "BB" : "$"}</button>
+          <span class="cg-seg" id="cgunit" title="BB / $"><button class="${cgOpts.bb ? "on" : ""}" data-bb="1">BB</button><button class="${cgOpts.bb ? "" : "on"}" data-bb="0">$</button></span>
           <button class="cg-chip" id="cgopen">${cgOpts.open ? "👁 " + t("cgCardsOpen") : "🂠 " + t("cgCardsHidden")}</button>
           <button class="cg-chip" id="cgcopy">📋 ${t("cgCopy")}</button>
           <button class="cg-chip gold" id="cggto">GTO Wizard ↗</button>
@@ -255,7 +255,7 @@ async function viewCgwc(id) {
   $("#cgplay").onclick = play;
   $("#cgtrack").onclick = (e) => { const b = e.target.closest(".cg-tick"); if (b) { stop(); go(+b.dataset.i); } };
   $("#cgspeed").onclick = (e) => { cgOpts.speed = { 0.5: 1, 1: 2, 2: 0.5 }[cgOpts.speed] || 1; cgSave(); e.currentTarget.textContent = cgOpts.speed + "×"; if (timer) { stop(); play(); } };
-  $("#cgunit").onclick = () => { cgOpts.bb = !cgOpts.bb; cgSave(); const k = at; route().then(() => {}); sessionStorage.setItem("cg-at", k); };
+  $("#cgunit").onclick = (e) => { const b = e.target.closest("button"); if (!b || +b.dataset.bb === +cgOpts.bb) return; cgOpts.bb = !cgOpts.bb; cgSave(); const k = at; route().then(() => {}); sessionStorage.setItem("cg-at", k); };
   $("#cgopen").onclick = () => { cgOpts.open = !cgOpts.open; cgSave(); sessionStorage.setItem("cg-at", at); route(); };
   const hh = cgHH(cur);
   const flash = (b, txt) => { const o = b.innerHTML; b.innerHTML = "✓ " + txt; setTimeout(() => (b.innerHTML = o), 1600); };
