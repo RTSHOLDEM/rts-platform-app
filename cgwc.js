@@ -6,12 +6,14 @@ Object.assign(STRINGS.en, { cgTitle: "Cash Game World Championship", cgSub: "Eve
   cgHands: "Hands", cgSd: "Showdown", cgNoSd: "No showdown", cgAll: "All", cgDay: "Day", cgSearch: "Player…", cgBig: "Biggest pots", cgOrder: "In order", cgNone: "No hand yet. Day 1 is being read from the stream.",
   cgCopy: "Copy hand history", cgCopied: "Copied", cgStream: "Watch on stream", cgPot: "Pot", cgNote: "Your note", cgNoteSave: "Save note", cgNoteSaved: "Saved",
   cgInHands: "hands in this event", cgCardsOpen: "Cards open", cgCardsHidden: "Cards hidden", cgPlay: "Play", cgPause: "Pause", cgShow: "Showdown", cgWins: "wins",
-  cgUncalled: "uncalled bet back", cgBlinds: "Blinds and antes", cgRun2: "Second run", cgRit: "Run twice", cgApprox: "Amounts approximate", cgApproxTip: "Some bet sizes could not be read for sure from the stream: check them on the stream", cgKeys: "← → step · space play · ↑ ↓ hand · N note" });
+  cgUncalled: "uncalled bet back", cgBlinds: "Blinds and antes", cgRun2: "Second run", cgRit: "Run twice", cgApprox: "Amounts approximate", cgApproxTip: "Some bet sizes could not be read for sure from the stream: check them on the stream", cgKeys: "← → step · space play · ↑ ↓ hand · N note",
+  cgLimp: "Limped", cgSrp: "SRP", cg3b: "3-bet", cg4b: "4-bet+", cgHu: "Heads-up", cgMw: "Multiway", cgFlat: "Flat", cgFlatTip: "Someone cold-called a raise (not the BB)", cgSpots: "All spots", cgBvb: "Blind vs blind" });
 Object.assign(STRINGS.fr, { cgTitle: "Cash Game World Championship", cgSub: "Chaque main à showdown de 20 BB+ des streams du CGWC 2026, rejouée.",
   cgHands: "Mains", cgSd: "Showdown", cgNoSd: "Sans showdown", cgAll: "Toutes", cgDay: "Jour", cgSearch: "Joueur…", cgBig: "Plus gros pots", cgOrder: "Dans l'ordre", cgNone: "Aucune main pour l'instant. Le Jour 1 est en cours de lecture.",
   cgCopy: "Copier l'historique", cgCopied: "Copié", cgStream: "Voir sur le stream", cgPot: "Pot", cgNote: "Ta note", cgNoteSave: "Enregistrer", cgNoteSaved: "Enregistré",
   cgInHands: "mains dans l'event", cgCardsOpen: "Cartes visibles", cgCardsHidden: "Cartes cachées", cgPlay: "Lecture", cgPause: "Pause", cgShow: "Showdown", cgWins: "gagne",
-  cgUncalled: "mise non suivie rendue", cgBlinds: "Blindes et antes", cgRun2: "Deuxième run", cgRit: "Run twice", cgApprox: "Montants approximatifs", cgApproxTip: "Certaines mises n'ont pas pu être lues à coup sûr sur le stream : vérifie sur le stream", cgKeys: "← → étape · espace lecture · ↑ ↓ main · N note" });
+  cgUncalled: "mise non suivie rendue", cgBlinds: "Blindes et antes", cgRun2: "Deuxième run", cgRit: "Run twice", cgApprox: "Montants approximatifs", cgApproxTip: "Certaines mises n'ont pas pu être lues à coup sûr sur le stream : vérifie sur le stream", cgKeys: "← → étape · espace lecture · ↑ ↓ main · N note",
+  cgLimp: "Limpé", cgSrp: "SRP", cg3b: "3-bet", cg4b: "4-bet+", cgHu: "Heads-up", cgMw: "Multiway", cgFlat: "Flat", cgFlatTip: "Un joueur a flat une relance (hors BB)", cgSpots: "Tous les spots", cgBvb: "Blinde contre blinde" });
 
 const CG = { ante: 17, sb: 50, bb: 100 };
 const canCgwc = () => isAdmin() || isStaff() || ["master", "supreme"].includes(ME?.team_id);
@@ -37,6 +39,36 @@ const cgCard = (c, cls = "") => {
 const cgSlug = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "player";
 let CG_AV = {};
 const cgAvatar = (h, name) => CG_AV[name] || null; // stream pictures, from cgwc_players (data URLs)
+
+/* Spot of a hand (Alexis 2026-12-03): positions (6-max names counted back from the button), pot type from the number of
+   preflop raises, who is in the pot (aggressor first, like "BTN vs BB"), multiway (3+ players), flat (a player other than
+   the BB calls a raise without having raised before: cold call). Computed from the actions, so every new day gets it. */
+const CG_RANK = { SB: 0, BB: 1, UTG: 2, HJ: 3, CO: 4, BTN: 5 };
+function cgPos(h) {
+  const occ = h.seats.map((s) => s.seat).sort((a, b) => a - b), i = occ.indexOf(h.button);
+  const order = [...occ.slice(i + 1), ...occ.slice(0, i + 1)].filter((s) => s !== h.sb && s !== h.bb);
+  const pos = { [h.sb]: "SB", [h.bb]: "BB" };
+  const lab = ["UTG", "HJ", "CO", "BTN"].slice(Math.max(0, 4 - order.length));
+  order.forEach((s, k) => { pos[s] = lab[k] || "UTG"; });
+  return pos;
+}
+function cgSpot(h) {
+  if (h._spot) return h._spot;
+  const pos = cgPos(h), pre = h.actions[0] || [], vol = new Set(), folded = new Set();
+  let raises = 0, last = null, flat = false;
+  for (const a of pre) {
+    if (a.act === "raise" || a.act === "bet") { raises++; last = a.seat; vol.add(a.seat); }
+    else if (a.act === "call") { if (raises && !vol.has(a.seat) && a.seat !== h.bb) flat = true; vol.add(a.seat); }
+    else if (a.act === "fold") folded.add(a.seat);
+  }
+  const flop = h.actions.length > 1;
+  let inn = flop ? h.seats.map((s) => s.seat).filter((s) => !folded.has(s)) : [...vol, ...(raises ? [] : [h.bb])];
+  inn = [...new Set(inn)].sort((a, b) => CG_RANK[pos[a]] - CG_RANK[pos[b]]);
+  if (inn.includes(last)) inn = [last, ...inn.filter((s) => s !== last)];
+  const names = inn.map((s) => pos[s]);
+  const kind = ["limp", "srp", "3b", "4b"][Math.min(raises, 3)];
+  return (h._spot = { pos, kind, mw: inn.length > 2, m: names.join(" vs "), flat, bvb: names.length === 2 && names.includes("SB") && names.includes("BB") });
+}
 
 /* One hand -> list of full table states, one per step (so jumping anywhere is instant). */
 function cgSteps(h) {
@@ -127,15 +159,23 @@ async function viewCgwc(id) {
   const hands = rows.map((r) => ({ ...r.data, id: r.id, day: r.day, n: r.n, yt: r.yt, video_t: r.video_t, pot_bb: r.pot_bb }));
   const q = new URLSearchParams(location.hash.split("?")[1] || "");
   const fDay = q.get("d") || "", fWho = (q.get("p") || "").toLowerCase(), fSort = q.get("s") || "pot", fKind = q.get("k") || "";
-  let list = hands.filter((h) => (!fDay || String(h.day) === fDay) && (!fWho || h.seats.some((s) => s.name.toLowerCase().includes(fWho))) && (!fKind || (fKind === "sd") === (h.sd !== false)));
+  const fPot = q.get("t") || "", fWay = q.get("w") || "", fFlat = q.get("f") || "", fSpot = q.get("m") || "";
+  const spotOk = (h) => { const sp = cgSpot(h); return (!fPot || sp.kind === fPot) && (!fWay || (fWay === "mw") === sp.mw) && (!fFlat || sp.flat) && (!fSpot || (fSpot === "bvb" ? sp.bvb : sp.m === fSpot)); };
+  const base = hands.filter((h) => (!fDay || String(h.day) === fDay) && (!fWho || h.seats.some((s) => s.name.toLowerCase().includes(fWho))) && (!fKind || (fKind === "sd") === (h.sd !== false)));
+  let list = base.filter(spotOk);
   list = fSort === "pot" ? list.sort((a, b) => b.pot - a.pot) : list.sort((a, b) => a.day - b.day || a.n - b.n);
   const cur = hands.find((h) => h.id === id) || list[0] || null;
-  const qs = (patch) => { const p = new URLSearchParams({ ...(fDay && { d: fDay }), ...(fWho && { p: fWho }), ...(fSort !== "pot" && { s: fSort }), ...(fKind && { k: fKind }), ...patch }); [...p].forEach(([k, v]) => !v && p.delete(k)); const s = p.toString(); return s ? "?" + s : ""; };
+  const qs = (patch) => { const p = new URLSearchParams({ ...(fDay && { d: fDay }), ...(fWho && { p: fWho }), ...(fSort !== "pot" && { s: fSort }), ...(fKind && { k: fKind }), ...(fPot && { t: fPot }), ...(fWay && { w: fWay }), ...(fFlat && { f: fFlat }), ...(fSpot && { m: fSpot }), ...patch }); [...p].forEach(([k, v]) => !v && p.delete(k)); const s = p.toString(); return s ? "?" + s : ""; };
   const days = [...new Set(hands.map((h) => h.day))].sort();
+  const kindLbl = { limp: t("cgLimp"), srp: t("cgSrp"), "3b": t("cg3b"), "4b": t("cg4b") };
+  const spotCount = {}; let bvbN = 0;
+  base.filter((h) => { const sp = cgSpot(h); return (!fPot || sp.kind === fPot) && (!fFlat || sp.flat); }).forEach((h) => { const sp = cgSpot(h); if (!sp.mw && sp.m.includes(" vs ")) spotCount[sp.m] = (spotCount[sp.m] || 0) + 1; if (sp.bvb) bvbN++; });
+  const spotOpts = Object.entries(spotCount).sort((a, b) => b[1] - a[1]);
+  const spotLine = (h) => { const sp = cgSpot(h); return `${sp.mw ? t("cgMw") : esc(sp.m)} · ${kindLbl[sp.kind]}`; };
   const sdNames = (h) => h.seats.filter((s) => !h.actions.flat().some((a) => a.seat === s.seat && a.act === "fold")).map((s) => s.name);
   const item = (h) => `<a class="cg-item ${h === cur ? "on" : ""}" href="#/cgwc/${h.id}${qs({})}">
       <span class="cg-ipot">${cgAmt(h.pot)}</span>
-      <span class="cg-imeta"><b>${sdNames(h).map(esc).join(" <i>vs</i> ")}</b><small>${t("cgDay")} ${h.day} · #${h.n}${h.sd === false ? ` · ${t("cgNoSd")}` : ""}</small></span>
+      <span class="cg-imeta"><b>${sdNames(h).map(esc).join(" <i>vs</i> ")}</b><small>${t("cgDay")} ${h.day} · #${h.n} · ${spotLine(h)}${h.sd === false ? ` · ${t("cgNoSd")}` : ""}</small></span>
       <span class="cg-iboard">${(h.board || []).map((c) => cgCard(c, "xs")).join("")}</span></a>`;
   $("#main").innerHTML = `<section class="cg ${cgOpts.open ? "" : "closed"}">
     <aside class="cg-side">
@@ -145,12 +185,15 @@ async function viewCgwc(id) {
         <input id="cgwho" class="cg-search" placeholder="${t("cgSearch")}" value="${esc(q.get("p") || "")}">
         <div class="cg-days"><a class="${fSort === "pot" ? "on" : ""}" href="#/cgwc${qs({ s: "" })}">${t("cgBig")}</a><a class="${fSort === "n" ? "on" : ""}" href="#/cgwc${qs({ s: "n" })}">${t("cgOrder")}</a></div>
         <div class="cg-days"><a class="${!fKind ? "on" : ""}" href="#/cgwc${qs({ k: "" })}">${t("cgAll")}</a><a class="${fKind === "sd" ? "on" : ""}" href="#/cgwc${qs({ k: "sd" })}">${t("cgSd")}</a><a class="${fKind === "nosd" ? "on" : ""}" href="#/cgwc${qs({ k: "nosd" })}">${t("cgNoSd")}</a></div>
+        <div class="cg-days"><a class="${!fPot ? "on" : ""}" href="#/cgwc${qs({ t: "" })}">${t("cgAll")}</a>${["limp", "srp", "3b", "4b"].map((k) => `<a class="${fPot === k ? "on" : ""}" href="#/cgwc${qs({ t: fPot === k ? "" : k })}">${kindLbl[k]}</a>`).join("")}</div>
+        <div class="cg-days"><a class="${fWay === "hu" ? "on" : ""}" href="#/cgwc${qs({ w: fWay === "hu" ? "" : "hu" })}">${t("cgHu")}</a><a class="${fWay === "mw" ? "on" : ""}" href="#/cgwc${qs({ w: fWay === "mw" ? "" : "mw", m: "" })}">${t("cgMw")}</a><a class="${fFlat ? "on" : ""}" title="${t("cgFlatTip")}" href="#/cgwc${qs({ f: fFlat ? "" : "1" })}">${t("cgFlat")}</a></div>
+        <select id="cgspot" class="cg-search">${[["", t("cgSpots")], ["bvb", `${t("cgBvb")} (${bvbN})`], ...spotOpts.map(([m, n]) => [m, `${m} (${n})`]), ...(fSpot && fSpot !== "bvb" && !spotCount[fSpot] ? [[fSpot, `${fSpot} (0)`]] : [])].map(([v, l]) => `<option value="${esc(v)}" ${v === fSpot ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
       </div>
       <div class="cg-list">${list.map(item).join("") || `<p class="muted cg-empty">${t("cgNone")}</p>`}</div>
       <p class="cg-count muted">${list.length} ${t("cgHands").toLowerCase()}</p>
     </aside>
     <div class="cg-stage">${cur ? `
-      <div class="cg-bar"><div class="cg-title"><b>${t("cgDay")} ${cur.day} · #${cur.n}</b><span>${sdNames(cur).map(esc).join(" vs ")}</span>${cur.sd === false ? `<em class="cg-tag">${t("cgNoSd")}</em>` : ""}${cur.board2 ? `<em class="cg-tag">${t("cgRit")}</em>` : ""}${cur.approx ? `<em class="cg-tag warn" title="${t("cgApproxTip")}">≈ ${t("cgApprox")}</em>` : ""}</div>
+      <div class="cg-bar"><div class="cg-title"><b>${t("cgDay")} ${cur.day} · #${cur.n}</b><span>${sdNames(cur).map(esc).join(" vs ")}</span><em class="cg-tag">${spotLine(cur)}</em>${cgSpot(cur).flat ? `<em class="cg-tag" title="${t("cgFlatTip")}">${t("cgFlat")}</em>` : ""}${cur.sd === false ? `<em class="cg-tag">${t("cgNoSd")}</em>` : ""}${cur.board2 ? `<em class="cg-tag">${t("cgRit")}</em>` : ""}${cur.approx ? `<em class="cg-tag warn" title="${t("cgApproxTip")}">≈ ${t("cgApprox")}</em>` : ""}</div>
         <div class="cg-tools">
           <span class="cg-seg" id="cgunit" title="BB / $"><button class="${cgOpts.bb ? "on" : ""}" data-bb="1">BB</button><button class="${cgOpts.bb ? "" : "on"}" data-bb="0">$</button></span>
           <button class="cg-chip" id="cgopen">${cgOpts.open ? "👁 " + t("cgCardsOpen") : "🂠 " + t("cgCardsHidden")}</button>
@@ -163,7 +206,7 @@ async function viewCgwc(id) {
         <div class="cg-pot" id="cgpot" style="left:${CG_POT[0]}%;top:${CG_POT[1]}%"></div>
         <div class="cg-board ${cur.board2 ? "rit" : ""}" id="cgboard">${[0, 1, 2, 3, 4].map((i) => `<span class="cg-slot" data-i="${i}"></span>`).join("")}</div>
         ${cur.board2 ? `<div class="cg-board b2" id="cgboard2">${[0, 1, 2, 3, 4].map((i) => `<span class="cg-slot" data-i="${i}"></span>`).join("")}</div>` : ""}
-        ${cur.seats.map((s) => { const [x, y] = CG_SEAT[s.seat], [bx, by] = CG_BET[s.seat], av = cgAvatar(cur, s.name), pos = s.seat === cur.button ? "BTN" : s.seat === cur.sb ? "SB" : s.seat === cur.bb ? "BB" : "";
+        ${cur.seats.map((s) => { const [x, y] = CG_SEAT[s.seat], [bx, by] = CG_BET[s.seat], av = cgAvatar(cur, s.name), pos = cgSpot(cur).pos[s.seat] || "";
           return `<div class="cg-seat ${y < 50 ? "top" : "bot"}" data-s="${s.seat}" style="left:${x}%;top:${y}%" title="${esc(s.name)}">
             <div class="cg-hole">${cgCard(cgOpts.open ? s.cards?.[0] : null)}${cgCard(cgOpts.open ? s.cards?.[1] : null)}</div>
             <div class="cg-plate"><span class="cg-av">${av ? `<img src="${av}" alt="">` : `<em>${esc(s.name[0] || "?")}</em>`}</span>
@@ -184,6 +227,7 @@ async function viewCgwc(id) {
       <aside class="cg-drawer" id="cgdrawer" hidden></aside>` : `<div class="cg-emptystage"><span class="cg-crown big">♛</span><h2>${t("cgTitle")}</h2><p class="muted">${t("cgNone")}</p></div>`}
     </div></section>`;
 
+  $("#cgspot").onchange = (e) => { location.hash = `#/cgwc${qs({ m: e.target.value, ...(e.target.value && { w: "" }) })}`; };
   $("#cgwho").oninput = (e) => { clearTimeout(viewCgwc.tw); viewCgwc.tw = setTimeout(() => { location.hash = `#/cgwc${qs({ p: e.target.value.trim().toLowerCase() })}`; setTimeout(() => { const i = $("#cgwho"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 60); }, 350); };
   if (!cur) return;
 
