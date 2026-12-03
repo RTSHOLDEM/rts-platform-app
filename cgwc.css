@@ -123,6 +123,9 @@
 .cg-drawer { position: absolute; top: 44px; right: 0; bottom: 0; width: 340px; z-index: 20; background: linear-gradient(180deg, #111a2e, #090e1a); border: 1px solid var(--cg-line); border-radius: 16px; padding: 18px; box-shadow: -20px 0 50px rgba(0, 0, 0, .55);
   transform: translateX(30px); opacity: 0; transition: transform .25s ease, opacity .25s ease; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
 .cg-drawer.open { transform: none; opacity: 1; }
+/* Closed = gone: display:flex above beat [hidden], so the invisible drawer sat over the right seats and ate their clicks (2026-12-03). */
+.cg-drawer[hidden] { display: none; }
+.cg-drawer:not(.open) { pointer-events: none; }
 .cg-x { position: absolute; right: 12px; top: 10px; background: none; border: none; color: var(--muted); font-size: 24px; cursor: pointer; }
 .cg-dhead { display: flex; gap: 14px; align-items: center; }
 .cg-dhead h3 { margin: 0; font: 700 22px/1.1 var(--head); }
