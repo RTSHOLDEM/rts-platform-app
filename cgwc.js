@@ -44,6 +44,7 @@ const cgAvatar = (h, name) => CG_AV[name] || null; // stream pictures, from cgwc
    preflop raises, who is in the pot (aggressor first, like "BTN vs BB"), multiway (3+ players), flat (a player other than
    the BB calls a raise without having raised before: cold call). Computed from the actions, so every new day gets it. */
 const CG_RANK = { SB: 0, BB: 1, UTG: 2, HJ: 3, CO: 4, BTN: 5 };
+const CG_PRE = ["UTG", "HJ", "CO", "BTN", "SB", "BB"];
 function cgPos(h) {
   const occ = h.seats.map((s) => s.seat).sort((a, b) => a - b), i = occ.indexOf(h.button);
   const order = [...occ.slice(i + 1), ...occ.slice(0, i + 1)].filter((s) => s !== h.sb && s !== h.bb);
@@ -67,7 +68,10 @@ function cgSpot(h) {
   if (inn.includes(last)) inn = [last, ...inn.filter((s) => s !== last)];
   const names = inn.map((s) => pos[s]);
   const kind = ["limp", "srp", "3b", "4b"][Math.min(raises, 3)];
-  return (h._spot = { pos, kind, mw: inn.length > 2, m: names.join(" vs "), flat, bvb: names.length === 2 && names.includes("SB") && names.includes("BB") });
+  // pair = the 2 positions in preflop order (BTN vs BB), whoever raised: one spot holds its SRP, 3-bet and 4-bet pots,
+  // the pot-type and flat buttons narrow it down (Alexis 2026-12-04). m = last aggressor first, for the label.
+  const pair = names.length === 2 ? [...names].sort((a, b) => CG_PRE.indexOf(a) - CG_PRE.indexOf(b)).join(" vs ") : "";
+  return (h._spot = { pos, kind, mw: inn.length > 2, m: names.join(" vs "), pair, flat, bvb: names.length === 2 && names.includes("SB") && names.includes("BB") });
 }
 
 /* One hand -> list of full table states, one per step (so jumping anywhere is instant). */
@@ -160,7 +164,7 @@ async function viewCgwc(id) {
   const q = new URLSearchParams(location.hash.split("?")[1] || "");
   const fDay = q.get("d") || "", fWho = (q.get("p") || "").toLowerCase(), fSort = q.get("s") || "pot", fKind = q.get("k") || "";
   const fPot = q.get("t") || "", fWay = q.get("w") || "", fFlat = q.get("f") || "", fSpot = q.get("m") || "";
-  const spotOk = (h) => { const sp = cgSpot(h); return (!fPot || sp.kind === fPot) && (!fWay || (fWay === "mw") === sp.mw) && (!fFlat || sp.flat) && (!fSpot || (fSpot === "bvb" ? sp.bvb : sp.m === fSpot)); };
+  const spotOk = (h) => { const sp = cgSpot(h); return (!fPot || sp.kind === fPot) && (!fWay || (fWay === "mw") === sp.mw) && (!fFlat || sp.flat) && (!fSpot || (fSpot === "bvb" ? sp.bvb : sp.pair === fSpot)); };
   const base = hands.filter((h) => (!fDay || String(h.day) === fDay) && (!fWho || h.seats.some((s) => s.name.toLowerCase().includes(fWho))) && (!fKind || (fKind === "sd") === (h.sd !== false)));
   let list = base.filter(spotOk);
   list = fSort === "pot" ? list.sort((a, b) => b.pot - a.pot) : list.sort((a, b) => a.day - b.day || a.n - b.n);
@@ -169,8 +173,8 @@ async function viewCgwc(id) {
   const days = [...new Set(hands.map((h) => h.day))].sort();
   const kindLbl = { limp: t("cgLimp"), srp: t("cgSrp"), "3b": t("cg3b"), "4b": t("cg4b") };
   const spotCount = {}; let bvbN = 0;
-  base.filter((h) => { const sp = cgSpot(h); return (!fPot || sp.kind === fPot) && (!fFlat || sp.flat); }).forEach((h) => { const sp = cgSpot(h); if (!sp.mw && sp.m.includes(" vs ")) spotCount[sp.m] = (spotCount[sp.m] || 0) + 1; if (sp.bvb) bvbN++; });
-  const spotOpts = Object.entries(spotCount).sort((a, b) => b[1] - a[1]);
+  base.filter((h) => { const sp = cgSpot(h); return (!fPot || sp.kind === fPot) && (!fFlat || sp.flat); }).forEach((h) => { const sp = cgSpot(h); if (sp.pair) spotCount[sp.pair] = (spotCount[sp.pair] || 0) + 1; if (sp.bvb) bvbN++; });
+  const spotOpts = Object.entries(spotCount).filter(([m]) => m !== "SB vs BB").sort((a, b) => b[1] - a[1]);   // SB vs BB = the BvB entry
   const spotLine = (h) => { const sp = cgSpot(h); return `${sp.mw ? t("cgMw") : esc(sp.m)} · ${kindLbl[sp.kind]}`; };
   const sdNames = (h) => h.seats.filter((s) => !h.actions.flat().some((a) => a.seat === s.seat && a.act === "fold")).map((s) => s.name);
   const item = (h) => `<a class="cg-item ${h === cur ? "on" : ""}" href="#/cgwc/${h.id}${qs({})}">
