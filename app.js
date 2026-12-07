@@ -804,6 +804,8 @@ function bindTagEdit(hands, after) {
       if (!(h.tags || []).includes(k)) save([...(h.tags || []), k]); else inp.value = ""; };
   });
 }
+// Alexis's private Range Viewer: study only. Study page, real admin account only, hidden while a grind session runs.
+// Never in the grind pop-out: charts open at the tables can count as real-time assistance (moved 2026-12-07).
 const RANGE_VIEWER = "https://claude.ai/artifact/4ruKYAivmm1RbizM8vuqr5";
 const POP_CSS = `
 /* Mac wristwatch wait (2026-11-18): hands tick in 12 steps like the 1984 Macintosh */
@@ -851,8 +853,6 @@ button{padding:6px 10px;font-size:12px}
 html,body{height:100%}
 body{display:grid;grid-template-rows:auto 1fr}
 .bar{border-bottom:1px solid #1f1f23}
-.act{display:flex;gap:6px}
-@media (max-width:519px){#rv span{display:none}}
 .body{display:grid;grid-template-columns:1.15fr 1fr;gap:10px;padding:10px;min-height:0}
 .col{display:grid;gap:10px;min-height:0}
 .hand{grid-template-rows:1fr auto auto auto auto auto auto;gap:7px}
@@ -926,7 +926,7 @@ async function openPop(pending) {
   d.body.innerHTML = `<div class="bar"><div class="clock" id="c">0:00:00</div>
     <div class="wk"><div class="wkbar"><i id="w"></i></div><small id="wt"></small></div>
     <div class="rng ant" title="Antho lance le rando · RNG 1-100"><video id="av" src="${url("img/antho-rng.mp4")}" poster="${url("img/antho-rng.jpg")}" muted playsinline preload="auto"></video><small>Le RNG<br>d'Antho</small><b id="n">--</b><span class="rb"><i id="nb"></i></span></div>
-    ${isAdmin(REAL || ME) ? `<div class="act"><button id="rv" title="Range Viewer">▦<span> Ranges</span></button><button id="p"></button></div>` : `<button id="p"></button>`}
+    <button id="p"></button>
     <div class="tu" id="tu" hidden><b>⏰ ${t("tuTitle")}</b>${[30, 60, 120].map((m) => `<button data-add="${m}">+${fmtMin(m)}</button>`).join("")}<button data-add="end" class="end">■</button></div>
     <div class="brk" id="brk" hidden><video src="${url("img/alexis-break.mp4")}" muted autoplay loop playsinline></video><b>${t("brkTitle")}</b></div></div>
     <div class="body">
@@ -946,9 +946,6 @@ async function openPop(pending) {
     </div>`;
   const q = (id) => d.getElementById(id), av = q("av");
   q("p").onclick = () => sesPause();
-  // Alexis's private Range Viewer (GTO Wizard ranges): built only for the real admin account, in any view (he grinds
-  // in Player view), never for anyone else (2026-12-05).
-  if (q("rv")) q("rv").onclick = () => w.open(RANGE_VIEWER, "rtsranges", "popup,width=960,height=720"); // from the pop-out itself, so the click counts
   q("tu").onclick = (e) => { const v = e.target.dataset.add; if (v === "end") sesEnd(q("nt").value); else if (v) sesRelaunch(+v); };
 
   // Focus (read only here) and the hand count of this session.

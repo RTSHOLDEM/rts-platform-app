@@ -168,6 +168,7 @@ async function viewStudyNotes() {
       <div class="nb-th"><b>${t("nbNotes")}</b><span class="nb-ic"><button type="button" class="nb-icb" data-nbnewf="" title="${t("nbNewFolder")}">${ICO.newf}</button><button type="button" class="nb-icb red" data-nbnew title="${t("nbNewNote")}">${ICO.pen}</button></span></div>
       <div class="nb-sc" data-sescard="study">${sesCardHtml("study")}</div>${live && q.n !== live.id ? `<a class="nb-livego" href="${href({ n: live.id })}">✎ ${t("scOpenNote")} →</a>` : ""}
       <small class="muted nb-stat">${t("ckStMonth")} <b>${fmtH(hours)}</b> · ${notes.length} ${t("stNotesN")}<button type="button" class="nb-addh" data-addh="study" title="${t("phT")}">⏱ ${t("phBtn")}</button></small>
+      ${isAdmin(REAL || ME) && SES.s?.kind !== "grind" ? `<a class="nb-f top" id="strv" href="${RANGE_VIEWER}" target="_blank" rel="noopener">▦ <span class="nb-fn">Ranges</span><small>↗</small></a>` : ""}
       ${nbBackHtml(nbRecent(all, 3, cur?.id || ""))}
       <div class="nb-scroll" id="nbtree">
         <a class="nb-f top ${!q.f ? "on" : ""}" href="${href({ f: "", n: q.n })}">📒 <span class="nb-fn">${t("nbAll")}</span><small>${notes.length}</small></a>
