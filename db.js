@@ -164,7 +164,10 @@ function liveDb() {
     async setPrefs(accent, skin) { const { error } = await sb.rpc("set_prefs", { p_accent: accent ?? null, p_skin: skin ?? null }); if (error) throw error; meCache = null; },
     async setGoalsDay(v) { const { error } = await sb.rpc("set_goals_day", { p: v }); if (error) throw error; meCache = null; },
     async setLook(nick, avatar) { const { error } = await sb.rpc("set_look", { p_nick: nick ?? null, p_avatar: avatar ?? null }); if (error) throw error; meCache = null; },
-    async cgwcHands() { return rows(sb.from("cgwc_hands").select("*").order("day").order("n")); },
+    async cgwcHands() { // Supabase returns 1000 rows max per call: load page by page
+      const all = [];
+      for (let i = 0; ; i += 1000) { const r = await rows(sb.from("cgwc_hands").select("*").order("day").order("n").order("id").range(i, i + 999)); all.push(...r); if (r.length < 1000) return all; }
+    },
     async cgwcPlayers() { return rows(sb.from("cgwc_players").select("name,img")); },
     async notes() { const me = await db.me(); return rows(sb.from("opp_notes").select("*").eq("player_id", me.id).order("updated_at", { ascending: false })); },
     async saveNote(n) { const me = await db.me(); return rows(sb.from("opp_notes").upsert({ ...n, player_id: me.id, updated_at: new Date().toISOString() }, { onConflict: "player_id,nick" }).select()); },

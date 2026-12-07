@@ -170,7 +170,7 @@ async function viewCgwc(id) {
   list = fSort === "pot" ? list.sort((a, b) => b.pot - a.pot) : list.sort((a, b) => a.day - b.day || a.n - b.n);
   const cur = hands.find((h) => h.id === id) || list[0] || null;
   const qs = (patch) => { const p = new URLSearchParams({ ...(fDay && { d: fDay }), ...(fWho && { p: fWho }), ...(fSort !== "pot" && { s: fSort }), ...(fKind && { k: fKind }), ...(fPot && { t: fPot }), ...(fWay && { w: fWay }), ...(fFlat && { f: fFlat }), ...(fSpot && { m: fSpot }), ...patch }); [...p].forEach(([k, v]) => !v && p.delete(k)); const s = p.toString(); return s ? "?" + s : ""; };
-  const days = [...new Set(hands.map((h) => h.day))].sort();
+  const days = [...new Set(hands.map((h) => h.day))].sort((a, b) => a - b);
   const kindLbl = { limp: t("cgLimp"), srp: t("cgSrp"), "3b": t("cg3b"), "4b": t("cg4b") };
   const spotCount = {}; let bvbN = 0;
   base.filter((h) => { const sp = cgSpot(h); return (!fPot || sp.kind === fPot) && (!fFlat || sp.flat); }).forEach((h) => { const sp = cgSpot(h); if (sp.pair) spotCount[sp.pair] = (spotCount[sp.pair] || 0) + 1; if (sp.bvb) bvbN++; });
