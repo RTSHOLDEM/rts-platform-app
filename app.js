@@ -897,10 +897,21 @@ textarea{resize:none;height:100%;min-height:0;line-height:1.45}
 .focus p:before{content:"";position:absolute;left:0;top:9px;width:5px;height:5px;border-radius:50%;background:#fd0606}
 .focus .none{color:#8b8b92;font-size:12px;padding-left:0}.focus .none:before{display:none}
 .notes{display:grid;grid-template-rows:auto 1fr;min-height:0}
+.bts{display:flex;gap:6px}
+.body{position:relative}
+.opp{position:absolute;inset:0;z-index:1;background:#0b0b0d;padding:10px;display:grid;grid-template-rows:auto 1fr;gap:10px}
+.opp[hidden]{display:none}
+.oh{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center}
+.oh b{font-size:16px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.oh b small{font-size:11px;font-weight:500;color:#8b8b92;margin-left:8px}
+.ol{color-scheme:dark;scrollbar-width:thin;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:6px}
+.ol button{flex:none;display:flex;gap:10px;align-items:baseline;text-align:left;border-radius:10px;padding:9px 12px;font-size:13px}
+.ol button small{flex:none;font-size:11px;color:#8b8b92}.ol button i{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-style:normal;font-weight:400;font-size:12px;color:#8b8b92}
+.ol .ot{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.5;background:#111114;border:1px solid #2c2c31;border-radius:12px;padding:12px 14px}
+.ol .none{color:#8b8b92;font-size:12px}
 /* The window decides what shows: small = timer bar only (drop hands in the platform tab), about one table = hand drop,
    full table = hand drop + focus + notes. "The wider I make it, the more room to drop hands" (Alexis). */
 @media (max-width:579px){.body{grid-template-columns:1fr}.side{display:none}}
-@media (max-width:439px),(max-height:259px){body{grid-template-rows:1fr}.body{display:none}.bar{border-bottom:0}}`;
+@media (max-width:439px),(max-height:259px){body{grid-template-rows:1fr}.body,#on{display:none}.bar{border-bottom:0}}`;
 /* Ask for the window right away (inside the click), fill it later. */
 /* A normal window, not Picture-in-Picture: clicking a poker table brings the table in front of it (Alexis, 2026-11-07).
    PiP stays on top of everything by browser design. */
@@ -926,7 +937,7 @@ async function openPop(pending) {
   d.body.innerHTML = `<div class="bar"><div class="clock" id="c">0:00:00</div>
     <div class="wk"><div class="wkbar"><i id="w"></i></div><small id="wt"></small></div>
     <div class="rng ant" title="Antho lance le rando · RNG 1-100"><video id="av" src="${url("img/antho-rng.mp4")}" poster="${url("img/antho-rng.jpg")}" muted playsinline preload="auto"></video><small>Le RNG<br>d'Antho</small><b id="n">--</b><span class="rb"><i id="nb"></i></span></div>
-    <button id="p"></button>
+    <span class="bts">${isAdmin(REAL || ME) ? `<button id="on">Notes</button>` : ""}<button id="p"></button></span>
     <div class="tu" id="tu" hidden><b>⏰ ${t("tuTitle")}</b>${[30, 60, 120].map((m) => `<button data-add="${m}">+${fmtMin(m)}</button>`).join("")}<button data-add="end" class="end">■</button></div>
     <div class="brk" id="brk" hidden><video src="${url("img/alexis-break.mp4")}" muted autoplay loop playsinline></video><b>${t("brkTitle")}</b></div></div>
     <div class="body">
@@ -943,10 +954,36 @@ async function openPop(pending) {
         <div class="focus"><h4>${t("focus")}</h4><div id="fl"></div></div>
         <div class="notes"><h4>${t("sessionNotes")}<span id="ns"></span></h4><textarea id="nt" class="sensitive" placeholder="${t("sessionNotesPh")}"></textarea></div>
       </div>
+      <div class="opp" id="op" hidden></div>
     </div>`;
   const q = (id) => d.getElementById(id), av = q("av");
   q("p").onclick = () => sesPause();
   q("tu").onclick = (e) => { const v = e.target.dataset.add; if (v === "end") sesEnd(q("nt").value); else if (v) sesRelaunch(+v); };
+
+  // Opponent notes (Alexis only, 2026-12-07): search a nickname, click it, read the note. Read only, his own rows.
+  if (q("on")) {
+    const op = q("op"), on = q("on"); let list = [], find = "";
+    const show = (v) => { op.hidden = !v; on.classList.toggle("red", v); };
+    const showOne = (n) => {
+      op.innerHTML = `<div class="oh"><button id="ob">← Retour</button><b class="sensitive">${esc(n.nick)}${n.kind ? `<small>${t(n.kind)}</small>` : ""}</b></div><div class="ol"><div class="ot sensitive">${esc(n.note)}</div></div>`;
+      q("ob").onclick = showList;
+    };
+    const showList = () => {
+      op.innerHTML = `<div class="oh"><button id="ob">← Mains</button><input id="oq" class="sensitive" placeholder="Chercher un pseudo" autocomplete="off"></div><div class="ol" id="ol"></div>`;
+      const hits = () => list.filter((n) => n.nick.toLowerCase().includes(find.trim().toLowerCase()));
+      const paintL = () => { q("ol").innerHTML = hits().map((n) => `<button data-on="${esc(n.nick)}" class="sensitive">${esc(n.nick)}${n.kind ? `<small>${t(n.kind)}</small>` : ""}<i>${esc(n.note)}</i></button>`).join("") || `<p class="none">Aucune note.</p>`; };
+      q("ob").onclick = () => show(false);
+      q("oq").value = find; q("oq").oninput = (e) => { find = e.target.value; paintL(); };
+      q("oq").onkeydown = (e) => { if (e.key === "Enter" && hits()[0]) showOne(hits()[0]); };
+      q("ol").onclick = (e) => { const b = e.target.closest("[data-on]"), n = b && list.find((x) => x.nick === b.dataset.on); if (n) showOne(n); };
+      paintL(); q("oq").focus();
+    };
+    on.onclick = async () => {
+      if (!op.hidden) return show(false);
+      find = ""; show(true); op.innerHTML = `<p class="msg">…</p>`;
+      try { list = (await db.notes()).sort((a, b) => a.nick.localeCompare(b.nick)); showList(); } catch (e) { op.innerHTML = `<p class="msg">${esc(t("error"))} : ${esc(e.message)}</p>`; }
+    };
+  }
 
   // Focus (read only here) and the hand count of this session.
   db.focus(ME.id).then((l) => { q("fl").innerHTML = l.map((f) => `<p>${esc(f.text)}</p>`).join("") || `<p class="none">${t("popNoFocus")}</p>`; }).catch(() => {});
