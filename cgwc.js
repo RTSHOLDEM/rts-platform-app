@@ -7,13 +7,13 @@ Object.assign(STRINGS.en, { cgTitle: "Cash Game World Championship", cgSub: "Eve
   cgCopy: "Copy hand history", cgCopied: "Copied", cgStream: "Watch on stream", cgPot: "Pot", cgNote: "Your note", cgNoteSave: "Save note", cgNoteSaved: "Saved",
   cgInHands: "hands in this event", cgCardsOpen: "Cards open", cgCardsHidden: "Cards hidden", cgPlay: "Play", cgPause: "Pause", cgShow: "Showdown", cgWins: "wins",
   cgUncalled: "uncalled bet back", cgBlinds: "Blinds and antes", cgRun2: "Second run", cgRit: "Run twice", cgApprox: "Amounts approximate", cgApproxTip: "Some bet sizes could not be read for sure from the stream: check them on the stream", cgKeys: "← → step · space play · ↑ ↓ hand · N note",
-  cgLimp: "Limped", cgSrp: "SRP", cg3b: "3-bet", cg4b: "4-bet+", cgHu: "Heads-up", cgMw: "Multiway", cgFlat: "Flat", cgFlatTip: "Someone cold-called a raise (not the BB)", cgSpots: "All spots", cgBvb: "Blind vs blind" });
+  cgLimp: "Limped", cgSrp: "SRP", cg3b: "3-bet", cg4b: "4-bet+", cgHu: "Heads-up", cgMw: "Multiway", cgFlat: "Flat", cgFlatTip: "Someone cold-called a raise (not the BB)", cgSpots: "All spots", cgBvb: "Blind vs blind", cgBvbLimp: "BvB · Limp pot", cgBvbOpen: "BvB · 2-bet pot: SB opens", cgBvbIso: "BvB · 2-bet pot: SB limps, BB raises" });
 Object.assign(STRINGS.fr, { cgTitle: "Cash Game World Championship", cgSub: "Chaque main à showdown de 20 BB+ des streams du CGWC 2026, rejouée.",
   cgHands: "Mains", cgSd: "Showdown", cgNoSd: "Sans showdown", cgAll: "Toutes", cgDay: "Jour", cgSearch: "Joueur…", cgBig: "Plus gros pots", cgOrder: "Dans l'ordre", cgNone: "Aucune main pour l'instant. Le Jour 1 est en cours de lecture.",
   cgCopy: "Copier l'historique", cgCopied: "Copié", cgStream: "Voir sur le stream", cgPot: "Pot", cgNote: "Ta note", cgNoteSave: "Enregistrer", cgNoteSaved: "Enregistré",
   cgInHands: "mains dans l'event", cgCardsOpen: "Cartes visibles", cgCardsHidden: "Cartes cachées", cgPlay: "Lecture", cgPause: "Pause", cgShow: "Showdown", cgWins: "gagne",
   cgUncalled: "mise non suivie rendue", cgBlinds: "Blindes et antes", cgRun2: "Deuxième run", cgRit: "Run twice", cgApprox: "Montants approximatifs", cgApproxTip: "Certaines mises n'ont pas pu être lues à coup sûr sur le stream : vérifie sur le stream", cgKeys: "← → étape · espace lecture · ↑ ↓ main · N note",
-  cgLimp: "Limpé", cgSrp: "SRP", cg3b: "3-bet", cg4b: "4-bet+", cgHu: "Heads-up", cgMw: "Multiway", cgFlat: "Flat", cgFlatTip: "Un joueur a flat une relance (hors BB)", cgSpots: "Tous les spots", cgBvb: "Blinde contre blinde" });
+  cgLimp: "Limpé", cgSrp: "SRP", cg3b: "3-bet", cg4b: "4-bet+", cgHu: "Heads-up", cgMw: "Multiway", cgFlat: "Flat", cgFlatTip: "Un joueur a flat une relance (hors BB)", cgSpots: "Tous les spots", cgBvb: "Blinde contre blinde", cgBvbLimp: "BvB · Limp pot", cgBvbOpen: "BvB · 2-bet pot : SB open", cgBvbIso: "BvB · 2-bet pot : SB limp, BB raise" });
 
 const CG = { ante: 17, sb: 50, bb: 100 };
 const canCgwc = () => isAdmin() || isStaff() || ["master", "supreme"].includes(ME?.team_id);
@@ -71,7 +71,10 @@ function cgSpot(h) {
   // pair = the 2 positions in preflop order (BTN vs BB), whoever raised: one spot holds its SRP, 3-bet and 4-bet pots,
   // the pot-type and flat buttons narrow it down (Alexis 2026-12-04). m = last aggressor first, for the label.
   const pair = names.length === 2 ? [...names].sort((a, b) => CG_PRE.indexOf(a) - CG_PRE.indexOf(b)).join(" vs ") : "";
-  return (h._spot = { pos, kind, mw: inn.length > 2, m: names.join(" vs "), pair, flat, bvb: names.length === 2 && names.includes("SB") && names.includes("BB") });
+  const bvb = names.length === 2 && names.includes("SB") && names.includes("BB");
+  // blind vs blind by line (Alexis 2026-12-08): limp pot, 2-bet pot opened by the SB, 2-bet pot after a limp
+  const line = !bvb ? "" : kind === "limp" ? "bvb-limp" : kind === "srp" ? (last === h.sb ? "bvb-open" : "bvb-iso") : "";
+  return (h._spot = { pos, kind, line, mw: inn.length > 2, m: names.join(" vs "), pair, flat, bvb });
 }
 
 /* One hand -> list of full table states, one per step (so jumping anywhere is instant). */
@@ -175,7 +178,7 @@ async function viewCgwc(id) {
   const q = new URLSearchParams(location.hash.split("?")[1] || "");
   const fDay = q.get("d") || "", fWho = (q.get("p") || "").toLowerCase(), fSort = q.get("s") || "pot", fKind = q.get("k") || "";
   const fPot = q.get("t") || "", fWay = q.get("w") || "", fFlat = q.get("f") || "", fSpot = q.get("m") || "";
-  const spotOk = (h) => { const sp = cgSpot(h); return (!fPot || sp.kind === fPot) && (!fWay || (fWay === "mw") === sp.mw) && (!fFlat || sp.flat) && (!fSpot || (fSpot === "bvb" ? sp.bvb : sp.pair === fSpot)); };
+  const spotOk = (h) => { const sp = cgSpot(h); return (!fPot || sp.kind === fPot) && (!fWay || (fWay === "mw") === sp.mw) && (!fFlat || sp.flat) && (!fSpot || (fSpot === "bvb" ? sp.bvb : fSpot.startsWith("bvb-") ? sp.line === fSpot : sp.pair === fSpot)); };
   const base = hands.filter((h) => (!fDay || String(h.day) === fDay) && (!fWho || h.seats.some((s) => s.name.toLowerCase().includes(fWho))) && (!fKind || (fKind === "sd") === (h.sd !== false)));
   let list = base.filter(spotOk);
   list = fSort === "pot" ? list.sort((a, b) => b.pot - a.pot) : list.sort((a, b) => a.day - b.day || a.n - b.n);
@@ -183,8 +186,8 @@ async function viewCgwc(id) {
   const qs = (patch) => { const p = new URLSearchParams({ ...(fDay && { d: fDay }), ...(fWho && { p: fWho }), ...(fSort !== "pot" && { s: fSort }), ...(fKind && { k: fKind }), ...(fPot && { t: fPot }), ...(fWay && { w: fWay }), ...(fFlat && { f: fFlat }), ...(fSpot && { m: fSpot }), ...patch }); [...p].forEach(([k, v]) => !v && p.delete(k)); const s = p.toString(); return s ? "?" + s : ""; };
   const days = [...new Set(hands.map((h) => h.day))].sort((a, b) => a - b);
   const kindLbl = { limp: t("cgLimp"), srp: t("cgSrp"), "3b": t("cg3b"), "4b": t("cg4b") };
-  const spotCount = {}; let bvbN = 0;
-  base.filter((h) => { const sp = cgSpot(h); return (!fPot || sp.kind === fPot) && (!fFlat || sp.flat); }).forEach((h) => { const sp = cgSpot(h); if (sp.pair) spotCount[sp.pair] = (spotCount[sp.pair] || 0) + 1; if (sp.bvb) bvbN++; });
+  const spotCount = {}, lineN = { "bvb-limp": 0, "bvb-open": 0, "bvb-iso": 0 }; let bvbN = 0;
+  base.filter((h) => { const sp = cgSpot(h); return (!fPot || sp.kind === fPot) && (!fFlat || sp.flat); }).forEach((h) => { const sp = cgSpot(h); if (sp.pair) spotCount[sp.pair] = (spotCount[sp.pair] || 0) + 1; if (sp.bvb) bvbN++; if (sp.line) lineN[sp.line]++; });
   const spotOpts = Object.entries(spotCount).filter(([m]) => m !== "SB vs BB").sort((a, b) => b[1] - a[1]);   // SB vs BB = the BvB entry
   const spotLine = (h) => { const sp = cgSpot(h); return `${sp.mw ? t("cgMw") : esc(sp.m)} · ${kindLbl[sp.kind]}`; };
   const sdNames = (h) => h.seats.filter((s) => !h.actions.flat().some((a) => a.seat === s.seat && a.act === "fold")).map((s) => s.name);
@@ -202,7 +205,7 @@ async function viewCgwc(id) {
         <div class="cg-days"><a class="${!fKind ? "on" : ""}" href="#/cgwc${qs({ k: "" })}">${t("cgAll")}</a><a class="${fKind === "sd" ? "on" : ""}" href="#/cgwc${qs({ k: "sd" })}">${t("cgSd")}</a><a class="${fKind === "nosd" ? "on" : ""}" href="#/cgwc${qs({ k: "nosd" })}">${t("cgNoSd")}</a></div>
         <div class="cg-days"><a class="${!fPot ? "on" : ""}" href="#/cgwc${qs({ t: "" })}">${t("cgAll")}</a>${["limp", "srp", "3b", "4b"].map((k) => `<a class="${fPot === k ? "on" : ""}" href="#/cgwc${qs({ t: fPot === k ? "" : k })}">${kindLbl[k]}</a>`).join("")}</div>
         <div class="cg-days"><a class="${fWay === "hu" ? "on" : ""}" href="#/cgwc${qs({ w: fWay === "hu" ? "" : "hu" })}">${t("cgHu")}</a><a class="${fWay === "mw" ? "on" : ""}" href="#/cgwc${qs({ w: fWay === "mw" ? "" : "mw", m: "" })}">${t("cgMw")}</a><a class="${fFlat ? "on" : ""}" title="${t("cgFlatTip")}" href="#/cgwc${qs({ f: fFlat ? "" : "1" })}">${t("cgFlat")}</a></div>
-        <select id="cgspot" class="cg-search">${[["", t("cgSpots")], ["bvb", `${t("cgBvb")} (${bvbN})`], ...spotOpts.map(([m, n]) => [m, `${m} (${n})`]), ...(fSpot && fSpot !== "bvb" && !spotCount[fSpot] ? [[fSpot, `${fSpot} (0)`]] : [])].map(([v, l]) => `<option value="${esc(v)}" ${v === fSpot ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
+        <select id="cgspot" class="cg-search">${[["", t("cgSpots")], ["bvb", `${t("cgBvb")} (${bvbN})`], ...[["bvb-limp", "cgBvbLimp"], ["bvb-open", "cgBvbOpen"], ["bvb-iso", "cgBvbIso"]].map(([v, k]) => [v, `${t(k)} (${lineN[v]})`]), ...spotOpts.map(([m, n]) => [m, `${m} (${n})`]), ...(fSpot && !fSpot.startsWith("bvb") && !spotCount[fSpot] ? [[fSpot, `${fSpot} (0)`]] : [])].map(([v, l]) => `<option value="${esc(v)}" ${v === fSpot ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
       </div>
       <div class="cg-list">${list.map(item).join("") || `<p class="muted cg-empty">${t("cgNone")}</p>`}</div>
       <p class="cg-count muted">${list.length} ${t("cgHands").toLowerCase()}</p>
