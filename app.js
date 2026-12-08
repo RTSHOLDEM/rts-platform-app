@@ -961,6 +961,7 @@ async function openPop(pending) {
   q("tu").onclick = (e) => { const v = e.target.dataset.add; if (v === "end") sesEnd(q("nt").value); else if (v) sesRelaunch(+v); };
 
   // Opponent notes (Alexis only, 2026-12-07): search a nickname, click it, read the note. Read only, his own rows.
+  // CGWC players (.com) stay out of here: their notes live on the CGWC page.
   if (q("on")) {
     const op = q("op"), on = q("on"); let list = [], find = "";
     const show = (v) => { op.hidden = !v; on.classList.toggle("red", v); };
@@ -981,7 +982,7 @@ async function openPop(pending) {
     on.onclick = async () => {
       if (!op.hidden) return show(false);
       find = ""; show(true); op.innerHTML = `<p class="msg">…</p>`;
-      try { list = (await db.notes()).sort((a, b) => a.nick.localeCompare(b.nick)); showList(); } catch (e) { op.innerHTML = `<p class="msg">${esc(t("error"))} : ${esc(e.message)}</p>`; }
+      try { list = (await db.notes()).filter((n) => n.site !== "cgwc" && !/^Source publique/.test(n.note)).sort((a, b) => a.nick.localeCompare(b.nick)); showList(); } catch (e) { op.innerHTML = `<p class="msg">${esc(t("error"))} : ${esc(e.message)}</p>`; }
     };
   }
 

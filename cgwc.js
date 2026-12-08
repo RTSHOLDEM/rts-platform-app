@@ -344,7 +344,7 @@ async function viewCgwc(id) {
       <div class="cg-dlist">${his.slice(0, 40).map((h) => `<a href="#/cgwc/${h.id}${qs({})}" class="${h === cur ? "on" : ""}"><span>${t("cgDay")} ${h.day} · #${h.n}</span><b>${cgAmt(h.pot)}</b></a>`).join("")}</div>`;
     drawer.hidden = false; requestAnimationFrame(() => drawer.classList.add("open"));
     const f = $("#cgnote"); bindKind(f);
-    const saveIt = async () => { const row = { nick: s.name, note: f.note.value.trim(), kind: kindOf(f) }; await db.saveNote(row);
+    const saveIt = async () => { const row = { nick: s.name, note: f.note.value.trim(), kind: kindOf(f), site: "cgwc" }; await db.saveNote(row);
       const i = notes.findIndex((x) => x.nick === s.name); i >= 0 ? (notes[i] = { ...notes[i], ...row }) : notes.push(row);
       $("#cgnsaved").textContent = "✓ " + t("cgNoteSaved");
       const pl = $(".cg-plate", seatEl(s.seat)); if (pl && !$(".cg-hasnote", pl)) pl.insertAdjacentHTML("beforeend", `<span class="cg-hasnote">✎</span>`); };
