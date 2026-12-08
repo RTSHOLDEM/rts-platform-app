@@ -154,9 +154,20 @@ function cgHH(h) {
   return L.filter((x) => x !== "").join("\n");
 }
 
+/* The hand stays where you left it (Alexis 2026-12-08): hand + step are saved at every step, a redraw, reload or return
+   opens the same step, paused. Leaving the window or tab (GTO Wizard...) pauses autoplay, so no showdown is spoiled. */
+const cgPlace = { get() { for (const k of ["sessionStorage", "localStorage"]) try { const p = JSON.parse(window[k].getItem("cg-place")); if (p?.id) return p; } catch {} return null; },
+  set(p) { for (const k of ["sessionStorage", "localStorage"]) try { window[k].setItem("cg-place", JSON.stringify(p)); } catch {} } };
+const cgLeave = () => viewCgwc.leave?.();
+window.addEventListener("blur", cgLeave); window.addEventListener("pagehide", cgLeave);
+document.addEventListener("visibilitychange", () => { if (document.hidden) cgLeave(); });
+
 async function viewCgwc(id) {
-  const my = RENDER;
+  const my = RENDER, inside = viewCgwc.last === my - 1; // inside = the screen before this one was the replayer too
+  viewCgwc.last = my; viewCgwc.leave = null;
   if (!canCgwc()) { location.replace("#/replayer"); return; }
+  const place = cgPlace.get();
+  if (!id && !inside && place && !location.hash.includes("?")) { location.replace(place.hash); return; } // back from another page: same hand, same filters
   const [rows, notes, pics] = await Promise.all([db.cgwcHands(), db.notes().catch(() => []), db.cgwcPlayers().catch(() => [])]);
   CG_AV = Object.fromEntries(pics.map((p) => [p.name, p.img]));
   if (my !== RENDER) return;
@@ -234,6 +245,8 @@ async function viewCgwc(id) {
   $("#cgspot").onchange = (e) => { location.hash = `#/cgwc${qs({ m: e.target.value, ...(e.target.value && { w: "" }) })}`; };
   $("#cgwho").oninput = (e) => { clearTimeout(viewCgwc.tw); viewCgwc.tw = setTimeout(() => { location.hash = `#/cgwc${qs({ p: e.target.value.trim().toLowerCase() })}`; setTimeout(() => { const i = $("#cgwho"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 60); }, 350); };
   if (!cur) return;
+  const here = `#/cgwc/${cur.id}${qs({})}`;
+  if (cur.id !== id) history.replaceState(history.state, "", here); // the address always names the hand: new hands never swap it
 
   const steps = cgSteps(cur);
   let at = 0, timer = null;
@@ -248,7 +261,7 @@ async function viewCgwc(id) {
   };
   $("#cgtrack").innerHTML = steps.map((st, i) => `<button class="cg-tick s${st.street}" data-i="${i}" title="${esc(st.say || "")}"></button>`).join("");
   const draw = (i, anim) => {
-    const prev = steps[at], S = steps[i]; at = i;
+    const prev = steps[at], S = steps[i]; at = i; cgPlace.set({ id: cur.id, at: i, hash: here });
     for (const s of cur.seats) {
       const el = seatEl(s.seat), b = betEl(s.seat), lab = S.label[s.seat];
       el.classList.toggle("fold", S.folded.includes(s.seat));
@@ -288,15 +301,17 @@ async function viewCgwc(id) {
   };
   let prev_i = 0;
   const go = (i, anim = false) => { i = Math.max(0, Math.min(steps.length - 1, i)); draw(i, anim); };
-  const stop = () => { clearInterval(timer); timer = null; $("#cgplay").textContent = "▶"; $("#cgplay").classList.remove("on"); };
+  const stop = () => { clearInterval(timer); timer = null; if (my !== RENDER) return; $("#cgplay").textContent = "▶"; $("#cgplay").classList.remove("on"); };
   const play = () => {
     if (timer) return stop();
     if (at >= steps.length - 1) go(0);
     $("#cgplay").textContent = "❚❚"; $("#cgplay").classList.add("on");
-    timer = setInterval(() => { if (at >= steps.length - 1 || !$("#cgt")) return stop(); go(at + 1, true); }, 1100 / cgOpts.speed);
+    timer = setInterval(() => { if (my !== RENDER || at >= steps.length - 1 || !$("#cgt")) return stop(); go(at + 1, true); }, 1100 / cgOpts.speed);
     TICKS.push(timer);
   };
-  draw(0, false);
+  viewCgwc.leave = () => { if (timer) stop(); };
+  const back = place?.id === cur.id ? Math.max(0, Math.min(steps.length - 1, +place.at || 0)) : null;
+  prev_i = back || 0; draw(back || 0, false);
   $("#cgnext").onclick = () => { stop(); go(at + 1, true); };
   $("#cgprev").onclick = () => { stop(); go(at - 1); };
   $("#cgfirst").onclick = () => { stop(); go(0); };
@@ -304,14 +319,13 @@ async function viewCgwc(id) {
   $("#cgplay").onclick = play;
   $("#cgtrack").onclick = (e) => { const b = e.target.closest(".cg-tick"); if (b) { stop(); go(+b.dataset.i); } };
   $("#cgspeed").onclick = (e) => { cgOpts.speed = { 0.5: 1, 1: 2, 2: 0.5 }[cgOpts.speed] || 1; cgSave(); e.currentTarget.textContent = cgOpts.speed + "×"; if (timer) { stop(); play(); } };
-  $("#cgunit").onclick = (e) => { const b = e.target.closest("button"); if (!b || +b.dataset.bb === +cgOpts.bb) return; cgOpts.bb = !cgOpts.bb; cgSave(); const k = at; route().then(() => {}); sessionStorage.setItem("cg-at", k); };
-  $("#cgopen").onclick = () => { cgOpts.open = !cgOpts.open; cgSave(); sessionStorage.setItem("cg-at", at); route(); };
+  $("#cgunit").onclick = (e) => { const b = e.target.closest("button"); if (!b || +b.dataset.bb === +cgOpts.bb) return; cgOpts.bb = !cgOpts.bb; cgSave(); route(); };
+  $("#cgopen").onclick = () => { cgOpts.open = !cgOpts.open; cgSave(); route(); };
   const hh = cgHH(cur);
   const flash = (b, txt) => { const o = b.innerHTML; b.innerHTML = "✓ " + txt; setTimeout(() => (b.innerHTML = o), 1600); };
   $("#cgcopy").onclick = async (e) => { try { await navigator.clipboard.writeText(hh); flash(e.currentTarget, t("cgCopied")); } catch {} };
   $("#cggto").onclick = () => { navigator.clipboard.writeText(hh).catch(() => {}); window.open("https://app.gtowizard.com/", "_blank", "noopener"); hqToast(`✓ ${t("gtoCopied")}`, 9000); };
-  const keep = +sessionStorage.getItem("cg-at"); sessionStorage.removeItem("cg-at"); if (keep) go(keep);
-  else setTimeout(() => { if ($("#cgt") && at === 0) play(); }, 500);
+  if (back === null) setTimeout(() => { if (my === RENDER && $("#cgt") && at === 0 && !timer && document.hasFocus() && !document.hidden) play(); }, 500); // a hand just picked plays by itself
 
   // Click a player: his stream picture, the hands he played here, your note on him (reg / fish), saved for every session.
   const drawer = $("#cgdrawer");

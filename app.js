@@ -2147,5 +2147,10 @@ async function boot() {
 }
 
 window.addEventListener("hashchange", route);
-db.onAuth(boot);
+// Supabase says SIGNED_IN again each time the tab comes back. On the CGWC replayer that redraw restarted the hand
+// (Alexis 2026-12-08): same user + replayer on screen = keep the page, only refresh presence and the session clock.
+db.onAuth((ev, s) => {
+  if (ev === "SIGNED_IN" && ME && s && REAL?.auth_id === s.user.id && $("#main .cg")) { presenceStop(); presenceStart(); sesLoad(); return; }
+  boot();
+});
 boot();

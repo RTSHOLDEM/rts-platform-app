@@ -32,7 +32,7 @@ function liveDb() {
       if (error) throw new Error(/registered|Database error/i.test(error.message) ? t("notRegistered") : error.message);
     },
     async signOut() { meCache = null; await sb.auth.signOut(); },
-    onAuth(fn) { sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN" || ev === "SIGNED_OUT") { meCache = null; fn(); } }); },
+    onAuth(fn) { sb.auth.onAuthStateChange((ev, s) => { if (ev === "SIGNED_IN" || ev === "SIGNED_OUT") { meCache = null; fn(ev, s); } }); },
     async me() {
       if (meCache) return meCache;
       const s = await db.session(); if (!s) return null;
