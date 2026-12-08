@@ -225,7 +225,7 @@ async function viewCgwc(id) {
         <div class="cg-board ${cur.board2 ? "rit" : ""}" id="cgboard">${[0, 1, 2, 3, 4].map((i) => `<span class="cg-slot" data-i="${i}"></span>`).join("")}</div>
         ${cur.board2 ? `<div class="cg-board b2" id="cgboard2">${[0, 1, 2, 3, 4].map((i) => `<span class="cg-slot" data-i="${i}"></span>`).join("")}</div>` : ""}
         ${cur.seats.map((s) => { const [x, y] = CG_SEAT[s.seat], [bx, by] = CG_BET[s.seat], av = cgAvatar(cur, s.name), pos = cgSpot(cur).pos[s.seat] || "";
-          return `<div class="cg-seat ${y < 50 ? "top" : "bot"}" data-s="${s.seat}" style="left:${x}%;top:${y}%" title="${esc(s.name)}">
+          return `<div class="cg-seat" data-s="${s.seat}" style="left:${x}%;top:${y}%" title="${esc(s.name)}">
             <div class="cg-hole">${cgCard(cgOpts.open ? s.cards?.[0] : null)}${cgCard(cgOpts.open ? s.cards?.[1] : null)}</div>
             <div class="cg-plate"><span class="cg-av">${av ? `<img src="${av}" alt="">` : `<em>${esc(s.name[0] || "?")}</em>`}</span>
               <span class="cg-who"><b>${esc(s.name)}</b><span class="cg-stack"></span></span>${pos ? `<span class="cg-pos p-${pos}">${pos}</span>` : ""}
