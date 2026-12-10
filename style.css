@@ -357,6 +357,17 @@ article.hand.done { opacity: .6; }
 .replay b small { display: block; color: var(--muted); font: 400 13px var(--body); margin-top: 3px; }
 .quizbox summary { display: flex; align-items: center; gap: 10px; }
 .replay .acts { display: flex; gap: 8px; align-items: center; }
+/* who has access (043) */
+.acc-chip { cursor: pointer; font-size: 12px; }
+.acc-d { width: min(460px, 92vw); max-height: 80vh; }
+.acc-list { max-height: 56vh; overflow: auto; scrollbar-width: thin; }
+.acc-card .acc-list { max-height: 260px; }
+.acc-h { margin: 12px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.acc-h small { margin-left: 4px; color: var(--red); }
+.acc-g { display: flex; flex-wrap: wrap; gap: 6px; }
+.acc-p { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border: 1px solid var(--line, rgba(255,255,255,.12)); border-radius: 999px; font-size: 13px; }
+.acc-p i { font-style: normal; font-size: 10px; color: var(--muted); }
+.acc-g.off .acc-p { opacity: .45; }
 .min { display: inline-block; min-width: 52px; color: var(--muted); font-size: 12px; }
 .summary h4 { margin: 18px 0 6px; }
 .summary ul { margin: 0; padding-left: 18px; }

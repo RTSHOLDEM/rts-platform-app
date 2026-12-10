@@ -1384,11 +1384,31 @@ function mdLite(s) {
   return html + (inList ? "</ul>" : "");
 }
 
+/* Who has access (043, Alexis 2026-12-10): staff only. The database works the list out from the real access rule,
+   only for coachings the viewer can open, and never lists a secret account to someone outside Supreme. */
+let ACCESS = null;
+const accOf = (id) => { if (!ACCESS) return null; const ids = ACCESS.access?.[id]; if (!ids) return null; const by = Object.fromEntries((ACCESS.people || []).map((p) => [p.id, p])); return ids.map((x) => by[x]).filter(Boolean); };
+const ACC_TEAMS = [["supreme", "Supreme"], ["master", "Master"], ["challenger", "Challenger"], ["academy", "Academy"], ["plo", "PLO"]];
+function accList(l) {
+  const on = l.filter((p) => p.login), off = l.filter((p) => !p.login), tag = (p) => ["admin", "coach", "manager", "mentor", "ops"].filter((r) => (p.roles || []).includes(r)).slice(0, 2).map((r) => `<i>${r}</i>`).join("");
+  const nm = (p) => `<span class="acc-p">${esc(p.nick || p.name)}${tag(p)}</span>`;
+  const groups = ACC_TEAMS.map(([k, lab]) => [lab, on.filter((p) => p.team_id === k)]).concat([[t("accStaff"), on.filter((p) => !ACC_TEAMS.some(([k]) => k === p.team_id))]]).filter(([, g]) => g.length);
+  return groups.map(([lab, g]) => `<p class="acc-h">${esc(lab)} <small>${g.length}</small></p><div class="acc-g">${g.map(nm).join("")}</div>`).join("")
+    + (off.length ? `<p class="acc-h muted">${t("accNoLogin")} <small>${off.length}</small></p><div class="acc-g off">${off.map(nm).join("")}</div>` : "");
+}
+const accChip = (c) => { const l = accOf(c.id); return l ? `<button type="button" class="tagchip acc-chip" data-acc="${c.id}" title="${t("accTip")}">👁 ${l.filter((p) => p.login).length}</button>` : ""; };
+function openAcc(c) {
+  const d = $("#accd"), l = accOf(c.id) || [];
+  d.innerHTML = `<div class="card-head"><h3>👁 ${t("accWho")} · ${l.filter((p) => p.login).length}</h3><button class="x" type="button" onclick="this.closest('dialog').close()">×</button></div>
+    <p class="muted small">${esc(c.title)}</p><div class="acc-list">${accList(l)}</div>`;
+  d.showModal();
+}
+
 function replayRow(c, attended) {
   return `<div class="card replay" data-go="#/c/${c.id}">
     <span class="date">${fmtDay(c.day)}${c.starts_at ? `<small>${hhmm(c.starts_at)}</small>` : ""}</span>
     <b>${esc(c.title)}<small>${[c.coach, c.team_label, c.duration].filter(Boolean).map(esc).join(" · ")}${c.kind && c.kind !== "Coaching" ? " · " + esc(c.kind) : ""}</small></b>
-    <span class="acts">${attended ? `<span class="tag ok">${t("attended")}</span>` : ""}${c.summary ? `<a class="btn btn-sm btn-ghost-red" href="#/c/${c.id}">${t("summary")}</a>` : ""}${c.replay_url ? `<a class="btn btn-sm btn-red" href="${esc(c.replay_url)}" target="_blank" rel="noopener">▶ ${t("watch")}</a>` : ""}</span>
+    <span class="acts">${accChip(c)}${attended ? `<span class="tag ok">${t("attended")}</span>` : ""}${c.summary ? `<a class="btn btn-sm btn-ghost-red" href="#/c/${c.id}">${t("summary")}</a>` : ""}${c.replay_url ? `<a class="btn btn-sm btn-red" href="${esc(c.replay_url)}" target="_blank" rel="noopener">▶ ${t("watch")}</a>` : ""}</span>
   </div>`;
 }
 
@@ -1402,7 +1422,8 @@ const SHOW_QUIZ = false;
 // Recruitment interviews (033, Alexis 2026-11-18): never in the coachings; their own list, coaches + admin only.
 const canItw = () => isAdmin() || has(ME, "coach");
 async function viewCoaching() {
-  const [csAll, att, qz, itw] = await Promise.all([db.coachings(), db.attendance(ME.id), db.quizzes(), canItw() ? db.interviews() : []]);
+  const [csAll, att, qz, itw, acc] = await Promise.all([db.coachings(), db.attendance(ME.id), db.quizzes(), canItw() ? db.interviews() : [], isStaff() ? db.coachingAccess().catch(() => null) : null]);
+  ACCESS = acc;
   const q0 = Object.fromEntries(new URLSearchParams(location.hash.split("?")[1] || ""));
   const cs = q0.team === "itw" && itw.length ? itw : csAll.filter(myCoaching);
   const q = Object.fromEntries(new URLSearchParams(location.hash.split("?")[1] || ""));
@@ -1431,15 +1452,18 @@ async function viewCoaching() {
     <div class="res-scroll">
     ${SHOW_QUIZ && qz.length ? `<details class="card quizbox" open><summary><b>${t("quizzes")}</b> <span class="muted small">${qz.length}</span> <a class="btn btn-sm btn-ghost-red" href="#/review">${t("review")}</a></summary>
       <div class="list">${qz.map((x) => `<a class="card row-link" href="#/quiz/${x.id}"><span class="date">${esc(x.module || "")}</span><b>${esc(x.title)}</b>${x.status === "draft" ? `<span class="tag warn">${t("pendingApproval")}</span>` : `<span class="tag ok">${t("live")}</span>`}</a>`).join("")}</div></details>` : ""}
-    ${Object.entries(byMonth).map(([m, l]) => `<p class="sub">${fmtMonth(m)}</p><div class="list">${l.map((c) => replayRow(c, att.includes(c.id))).join("")}</div>`).join("") || empty(t("noCoaching"))}</div>`;
+    ${Object.entries(byMonth).map(([m, l]) => `<p class="sub">${fmtMonth(m)}</p><div class="list">${l.map((c) => replayRow(c, att.includes(c.id))).join("")}</div>`).join("") || empty(t("noCoaching"))}</div>
+    <dialog id="accd" class="card acc-d"></dialog>`;
   fitToDock(".res-scroll");
+  $$("[data-acc]").forEach((b) => b.onclick = () => openAcc(cs.find((c) => String(c.id) === b.dataset.acc)));
   const go = (k, v) => (location.hash = link(k, v));
   $("#cq").addEventListener("keydown", (e) => { if (e.key === "Enter") go("q", e.target.value.trim()); });
   $("#ccoach").onchange = (e) => go("coach", e.target.value);
 }
 
 async function viewCoachingOne(id) {
-  const [cs, ex, done, qz, itw] = await Promise.all([db.coachings(), db.exercises(), db.exerciseDone(ME.id), db.quizzes(), canItw() ? db.interviews() : []]);
+  const [cs, ex, done, qz, itw, acc] = await Promise.all([db.coachings(), db.exercises(), db.exerciseDone(ME.id), db.quizzes(), canItw() ? db.interviews() : [], isStaff() ? db.coachingAccess().catch(() => null) : null]);
+  ACCESS = acc;
   const isItw = itw.some((x) => String(x.id) === id);
   const c = isItw ? itw.find((x) => String(x.id) === id) : cs.filter(myCoaching).find((x) => String(x.id) === id);
   if (!c) { $("#main").innerHTML = empty(t("notFound")); return; }
@@ -1460,6 +1484,7 @@ async function viewCoachingOne(id) {
           ${c.slides_url ? ` <a class="btn btn-ghost-red" href="${esc(c.slides_url)}" target="_blank" rel="noopener">${t("slides")}</a>` : ""}</div>
         ${mine.length ? `<div class="card"><div class="card-head"><h3>${t("exercises")}</h3></div>${mine.map((e) => `<label class="check"><input type="checkbox" data-ex="${e.id}" ${done.includes(e.id) ? "checked" : ""}><span><b>${esc(e.title)}</b><small>${esc(e.detail || "")}</small></span></label>`).join("")}</div>` : ""}
         ${quiz ? `<a class="card cta" href="#/quiz/${quiz.id}"><b>${t("startQuiz")}</b><span>${esc(quiz.title)}</span></a>` : ""}
+        ${!isItw && accOf(c.id) ? `<div class="card acc-card"><div class="card-head"><h3>👁 ${t("accWho")} · ${accOf(c.id).filter((p) => p.login).length}</h3></div><div class="acc-list">${accList(accOf(c.id))}</div></div>` : ""}
       </div>
     </div>`;
   $$("[data-ex]").forEach((x) => x.onchange = () => db.setExercise(x.dataset.ex, x.checked));
