@@ -165,21 +165,30 @@ const cgLeave = () => viewCgwc.leave?.();
 window.addEventListener("blur", cgLeave); window.addEventListener("pagehide", cgLeave);
 document.addEventListener("visibilitychange", () => { if (document.hidden) cgLeave(); });
 
-async function viewCgwc(id) {
+/* Player search (2026-12-16): every pause while typing went through route(), which wiped the page, downloaded all the
+   hands again (3 MB) and dropped the rest of the letters. Now typing redraws from memory and keeps the box, its text and
+   the cursor. Hands + pictures stay in memory 10 min. Spaces, dots and case don't matter ("harry half" finds him). */
+const cgNorm = (x) => String(x || "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+const cgData = async () => { const c = cgData.c; if (c && c.who === ME.id && Date.now() - c.at < 6e5) return c;
+  const [rows, pics] = await Promise.all([db.cgwcHands(), db.cgwcPlayers().catch(() => [])]);
+  return (cgData.c = { who: ME.id, at: Date.now(), rows, pics }); };
+
+async function viewCgwc(id, typing = false) {
   const my = RENDER, inside = viewCgwc.last === my - 1; // inside = the screen before this one was the replayer too
   viewCgwc.last = my; viewCgwc.leave = null;
   if (!canCgwc()) { location.replace("#/replayer"); return; }
   const place = cgPlace.get();
   if (!id && !inside && place && !location.hash.includes("?")) { location.replace(place.hash); return; } // back from another page: same hand, same filters
-  const [rows, notes, pics] = await Promise.all([db.cgwcHands(), db.notes().catch(() => []), db.cgwcPlayers().catch(() => [])]);
+  const [{ rows, pics }, notes] = await Promise.all([cgData(), typing && viewCgwc.notes || db.notes().catch(() => [])]);
   CG_AV = Object.fromEntries(pics.map((p) => [p.name, p.img]));
   if (my !== RENDER) return;
+  viewCgwc.notes = notes;
   const hands = rows.map((r) => ({ ...r.data, id: r.id, day: r.day, n: r.n, yt: r.yt, video_t: r.video_t, pot_bb: r.pot_bb }));
   const q = new URLSearchParams(location.hash.split("?")[1] || "");
   const fDay = q.get("d") || "", fWho = (q.get("p") || "").toLowerCase(), fSort = q.get("s") || "pot", fKind = q.get("k") || "";
   const fPot = q.get("t") || "", fWay = q.get("w") || "", fFlat = q.get("f") || "", fSpot = q.get("m") || "";
   const spotOk = (h) => { const sp = cgSpot(h); return (!fPot || sp.kind === fPot) && (!fWay || (fWay === "mw") === sp.mw) && (!fFlat || sp.flat) && (!fSpot || (fSpot === "bvb" ? sp.bvb : fSpot.startsWith("bvb-") ? sp.line === fSpot : sp.pair === fSpot)); };
-  const base = hands.filter((h) => (!fDay || String(h.day) === fDay) && (!fWho || h.seats.some((s) => s.name.toLowerCase().includes(fWho))) && (!fKind || (fKind === "sd") === (h.sd !== false)));
+  const base = hands.filter((h) => (!fDay || String(h.day) === fDay) && (!cgNorm(fWho) || h.seats.some((s) => cgNorm(s.name).includes(cgNorm(fWho)))) && (!fKind || (fKind === "sd") === (h.sd !== false)));
   let list = base.filter(spotOk);
   list = fSort === "pot" ? list.sort((a, b) => b.pot - a.pot) : list.sort((a, b) => a.day - b.day || a.n - b.n);
   const cur = hands.find((h) => h.id === id) || list[0] || null;
@@ -195,6 +204,7 @@ async function viewCgwc(id) {
       <span class="cg-ipot">${cgAmt(h.pot)}</span>
       <span class="cg-imeta"><b>${sdNames(h).map(esc).join(" <i>vs</i> ")}</b><small>${t("cgDay")} ${h.day} · #${h.n} · ${spotLine(h)}${h.sd === false ? ` · ${t("cgNoSd")}` : ""}</small></span>
       <span class="cg-iboard">${(h.board || []).map((c) => cgCard(c, "xs")).join("")}</span></a>`;
+  const box = typing && $("#cgwho"), kept = box && { v: box.value, on: document.activeElement === box, a: box.selectionStart, b: box.selectionEnd };
   $("#main").innerHTML = `<section class="cg ${cgOpts.open ? "" : "closed"}">
     <aside class="cg-side">
       <div class="cg-brand"><span class="cg-crown">♛</span><div><b>CGWC 2026</b><small>CoinPoker · $50/$100 · 6-max</small></div></div>
@@ -246,7 +256,12 @@ async function viewCgwc(id) {
     </div></section>`;
 
   $("#cgspot").onchange = (e) => { location.hash = `#/cgwc${qs({ m: e.target.value, ...(e.target.value && { w: "" }) })}`; };
-  $("#cgwho").oninput = (e) => { clearTimeout(viewCgwc.tw); viewCgwc.tw = setTimeout(() => { location.hash = `#/cgwc${qs({ p: e.target.value.trim().toLowerCase() })}`; setTimeout(() => { const i = $("#cgwho"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 60); }, 350); };
+  const who = $("#cgwho");
+  if (kept) { who.value = kept.v; if (kept.on) { who.focus(); who.setSelectionRange(kept.a, kept.b); } }
+  who.oninput = () => { clearTimeout(viewCgwc.tw); viewCgwc.tw = setTimeout(() => {
+    if (my !== RENDER || !who.isConnected) return; // another page or filter was opened meanwhile
+    cgLeave(); RENDER++;
+    history.replaceState(history.state, "", `#/cgwc${qs({ p: who.value.trim().toLowerCase() })}`); viewCgwc(undefined, true); }, 200); };
   if (!cur) return;
   const here = `#/cgwc/${cur.id}${qs({})}`;
   if (cur.id !== id) history.replaceState(history.state, "", here); // the address always names the hand: new hands never swap it
