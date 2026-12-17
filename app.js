@@ -806,7 +806,7 @@ function bindTagEdit(hands, after) {
 }
 // Alexis's private Range Viewer: study only. Study page, real admin account only, hidden while a grind session runs.
 // Never in the grind pop-out: charts open at the tables can count as real-time assistance (moved 2026-12-07).
-const RANGE_VIEWER = "https://claude.ai/artifact/4ruKYAivmm1RbizM8vuqr5";
+const RANGE_VIEWER = "https://claude.ai/artifact/X6bUb4bucBv93Gt1xof53g";
 const POP_CSS = `
 /* Mac wristwatch wait (2026-11-18): hands tick in 12 steps like the 1984 Macintosh */
 .macwatch { width: 18px; height: 18px; vertical-align: -4px; margin-right: 6px; flex: none; }
